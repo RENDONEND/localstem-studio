@@ -1,0 +1,38 @@
+name: localstem
+
+services:
+  app:
+    build:
+      context: .
+      dockerfile: infra/Dockerfile
+      args:
+        TORCH_VARIANT: ${TORCH_VARIANT:-cpu}
+    image: localstem/app:local
+    labels: [ "com.localstemstudio=true" ]
+    ports: [ "127.0.0.1:3000:8000" ]
+    environment:
+      LS_DEVICE: ${LS_DEVICE:-auto}
+      LS_TTL_HOURS: ${LS_TTL_HOURS:-24}
+      LS_MAX_UPLOAD_MB: ${LS_MAX_UPLOAD_MB:-500}
+      LS_ALLOW_MODEL_DOWNLOADS: ${LS_ALLOW_MODEL_DOWNLOADS:-true}
+      LS_DATA_DIR: ${LS_DATA_DIR:-/data}
+      LS_MODELS_DIR: ${LS_MODELS_DIR:-/models}
+      LS_WORK_DIR: ${LS_WORK_DIR:-/work}
+    volumes:
+      - data:/data
+      - models:/models
+    tmpfs:
+      - /work:size=4g,mode=1777
+    read_only: true
+    security_opt: [ "no-new-privileges:true" ]
+    healthcheck:
+      test: ["CMD", "python", "/usr/local/bin/healthcheck.py"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 20s
+    restart: unless-stopped
+
+volumes:
+  data:   { labels: { com.localstemstudio: "true" } }
+  models: { labels: { com.localstemstudio: "true", com.localstemstudio.keep: "true" } }

@@ -1,0 +1,17 @@
+[project]
+name = "localstem-core"
+version = "0.1.0"
+description = "LocalStem Studio - backend (Fase 0)"
+requires-python = ">=3.11"
+
+[tool.uvicorn]
+host = "0.0.0.0"
+port = 8000
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+# B008: `File`/`Depends` en argument defaults es el patrón idiomático de FastAPI.
+ignore = ["B008"]

@@ -1,0 +1,16 @@
+# Node
+node_modules/
+web/dist/
+
+# Python
+core/.venv/
+__pycache__/
+*.pyc
+core/.pytest_cache/
+
+# Docker
+.env
+
+# Editor
+.idea/
+.vscode/
