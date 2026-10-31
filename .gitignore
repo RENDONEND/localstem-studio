@@ -49,3 +49,10 @@ Thumbs.db
 *.egg-info/
 dist/
 build/
+# Docs internas / tooling no necesario para build
+/specs/
+/.specify/
+plan-app-studio.md
+eror.txt
+*.bak
+*.old
