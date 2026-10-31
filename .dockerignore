@@ -1,0 +1,15 @@
+# Mantén el contexto de build pequeño y los imágenes limpias.
+.git/
+.env
+**/node_modules/
+**/__pycache__/
+**/.venv/
+**/.pytest_cache/
+**/.ruff_cache/
+web/dist/
+.specify/
+docs/
+specs/
+eror.txt
+plan-app-studio.md
+.runtime/

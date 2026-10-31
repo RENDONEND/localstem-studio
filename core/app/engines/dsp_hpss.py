@@ -17,7 +17,7 @@ class DspHpssEngine:
     name = "DSP HPSS (Sin IA)"
     description = "Separa en melódico/percusivo mediante descomposición armónico-percusiva."
 
-    def is_available(self) -> bool:
+    def is_available(self, model_id: str | None = None) -> bool:
         return True
 
     def supported_stems(self, model_id: str | None = None) -> list[str]:

@@ -34,15 +34,19 @@ def probe(path: Path) -> dict:
 
 
 def decode_to_mono(path: Path, sr: int = 22050) -> np.ndarray:
-    """Decodifica a PCM float32 mono (media de canales) a sr."""
-    raw = _decode_pcm(path, channels=1, sr=sr)
-    return raw.reshape(-1)
+    """Decodifica a PCM float32 mono (media real de canales) a sr.
+
+    Se decodifica a estéreo y se promedia en numpy: el downmix de ffmpeg a mono
+    usa coeficientes de potencia constante (0.707·L + 0.707·R), que inflaría el
+    nivel ~3 dB y falsearía pico/LUFS."""
+    raw = _decode_pcm(path, channels=2, sr=sr)
+    return raw.reshape(-1, 2).mean(axis=1).astype(np.float32)
 
 
 def decode_stereo(path: Path, sr: int = 44100) -> np.ndarray:
-    """Decodifica a PCM float32 estéreo (shape 2, N) a sr."""
+    """Decodifica a PCM float32 estéreo (shape 2, N) a sr (canal 0 = L)."""
     raw = _decode_pcm(path, channels=2, sr=sr)
-    return raw.reshape(2, -1)
+    return raw.reshape(-1, 2).T
 
 
 def _decode_pcm(path: Path, channels: int, sr: int) -> np.ndarray:

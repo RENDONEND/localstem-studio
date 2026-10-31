@@ -17,7 +17,7 @@ class DspMidSideEngine:
     name = "DSP Mid/Side (Sin IA)"
     description = "Instrumental y voz aproximados restando el centro estéreo."
 
-    def is_available(self) -> bool:
+    def is_available(self, model_id: str | None = None) -> bool:
         return True
 
     def supported_stems(self, model_id: str | None = None) -> list[str]:

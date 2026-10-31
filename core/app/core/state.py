@@ -20,7 +20,12 @@ class AppState:
         self.models_dir = models_dir or Path(settings.models_dir)
         self.work_dir = work_dir or Path(settings.work_dir)
         self.store = store or Store(self.data_dir / "localstem.sqlite")
-        self.manager = JobManager(self.store, self.data_dir)
+        from app.models.center import ModelCenter
+
+        self.models: ModelCenter = ModelCenter(self.models_dir, self.store)
+        self.manager = JobManager(
+            self.store, self.data_dir, models_dir=self.models_dir, ttl_hours=settings.ttl_hours
+        )
 
 
 def get_state(request: Request) -> AppState:

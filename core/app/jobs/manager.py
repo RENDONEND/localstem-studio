@@ -1,14 +1,18 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import multiprocessing
 import shutil
+import time
 import uuid
 from pathlib import Path
 
 from app.audio import utils
 from app.jobs.pipeline import PipelineError, run_pipeline, sha256_file
 from app.storage.store import Store
+
+log = logging.getLogger(__name__)
 
 
 def _cleanup_intermediates(job_dir: Path) -> None:
@@ -42,20 +46,37 @@ class EventHub:
 class JobManager:
     """Cola en proceso, un worker pesado a la vez, cancelación cooperativa."""
 
-    def __init__(self, store: Store, data_dir: Path):
+    def __init__(self, store: Store, data_dir: Path, models_dir: Path | None = None,
+                 ttl_hours: float = 24.0):
         self.store = store
         self.data_dir = data_dir
+        self.models_dir = models_dir or data_dir / "models"
+        self.ttl_hours = ttl_hours
         self.events = EventHub()
         self._queue: asyncio.Queue[str] = asyncio.Queue()
         self._worker_task: asyncio.Task | None = None
+        self._janitor_task: asyncio.Task | None = None
         self._cancel: dict[str, multiprocessing.Event] = {}
         self._pending_err: dict[str, str] = {}
         self._loop: asyncio.AbstractEventLoop | None = None
+        self._log_dir = self.data_dir / "logs"
+        self._log_dir.mkdir(parents=True, exist_ok=True)
+
+    def _log(self, job_id: str, msg: str) -> None:
+        try:
+            log_path = self._log_dir / f"{job_id}.log"
+            ts = time.strftime("%Y-%m-%d %H:%M:%S")
+            with log_path.open("a", encoding="utf-8") as f:
+                f.write(f"[{ts}] {msg}\n")
+        except Exception:
+            pass
 
     async def start(self) -> None:
         self._loop = asyncio.get_running_loop()
         if self._worker_task is None:
             self._worker_task = asyncio.create_task(self._worker())
+        if self._janitor_task is None:
+            self._janitor_task = asyncio.create_task(self._janitor())
 
     async def stop(self) -> None:
         if self._worker_task is not None:
@@ -65,6 +86,13 @@ class JobManager:
             except (asyncio.CancelledError, RuntimeError):
                 pass
             self._worker_task = None
+        if self._janitor_task is not None:
+            self._janitor_task.cancel()
+            try:
+                await self._janitor_task
+            except (asyncio.CancelledError, RuntimeError):
+                pass
+            self._janitor_task = None
         self._loop = None
 
     async def _worker(self) -> None:
@@ -72,6 +100,19 @@ class JobManager:
             job_id = await self._queue.get()
             await self._process(job_id)
             self._queue.task_done()
+
+    async def _janitor(self) -> None:
+        # TTL automático: borra trabajos expirados (plan §5, Fase 4).
+        while True:
+            try:
+                await asyncio.sleep(60)
+                cutoff = time.time() - (self.ttl_hours * 3600)
+                for job_id in self.store.purge_expired(cutoff):
+                    shutil.rmtree(self.data_dir / "jobs" / job_id, ignore_errors=True)
+            except asyncio.CancelledError:
+                return
+            except Exception as exc:  # noqa: BLE001
+                log.warning("janitor: %s", exc)
 
     def _emit(self, job_id: str, pct: float, message: str) -> None:
         # se llama desde un hilo (asyncio.to_thread); programar en el loop principal
@@ -88,10 +129,12 @@ class JobManager:
             return
         job_dir = self.data_dir / "jobs" / job_id
         job_dir.mkdir(parents=True, exist_ok=True)
+        self._log(job_id, "Job iniciado")
         input_dir = job_dir / "input"
         files = list(input_dir.iterdir()) if input_dir.exists() else []
         if not files:
             self.store.update_job(job_id, state="error", error_code="NO_INPUT")
+            self._log(job_id, "Error: NO_INPUT")
             return
         input_path = next((p for p in files if p.is_file()), None)
         if input_path is None:
@@ -100,6 +143,7 @@ class JobManager:
 
         cancel_event = multiprocessing.Event()
         self._cancel[job_id] = cancel_event
+        self._log(job_id, f"Preset={job.get('preset')}")
         try:
             analysis = await asyncio.to_thread(
                 run_pipeline,
@@ -115,13 +159,16 @@ class JobManager:
             await self._finalize(job_id, job_dir, analysis)
         except InterruptedError:
             self.store.update_job(job_id, state="cancelled", stage="cancelled")
+            self._log(job_id, "Cancelado por usuario")
             await self._bc({"type": "cancelled", "job_id": job_id, "message": "Cancelado por el usuario"})
             _cleanup_intermediates(job_dir)
         except PipelineError as e:
             self.store.update_job(job_id, state="error", error_code=e.code)
+            self._log(job_id, f"Error pipeline {e.code}: {e.message}")
             await self._bc({"type": "error", "job_id": job_id, "code": e.code, "message": e.message})
         except Exception as e:  # noqa: BLE001
             self.store.update_job(job_id, state="error", error_code="INTERNAL")
+            self._log(job_id, f"Error interno: {e}")
             await self._bc({"type": "error", "job_id": job_id, "code": "INTERNAL", "message": str(e)})
         finally:
             self._cancel.pop(job_id, None)
@@ -150,7 +197,9 @@ class JobManager:
     # ---- operaciones (llamadas desde la API, en el loop principal) ----
     def create_job(self, *, filename: str, data: bytes, preset: str, options: dict) -> str:
         job_id = f"j_{uuid.uuid4().hex[:10]}"
-        self.store.create_job(job_id, preset, options, title=Path(filename).stem)
+        job_options = dict(options)
+        job_options.setdefault("models_dir", str(self.models_dir))
+        self.store.create_job(job_id, preset, job_options, title=Path(filename).stem)
         job_dir = self.data_dir / "jobs" / job_id
         (job_dir / "input").mkdir(parents=True, exist_ok=True)
         safe = Path(filename).name

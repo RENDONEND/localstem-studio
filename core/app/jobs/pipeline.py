@@ -6,7 +6,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from app.analysis.runner import analyze_file
+from app.analysis.runner import analyze_mono
 from app.audio import utils
 from app.engines import registry
 from app.storage.store import Store
@@ -68,21 +68,56 @@ def run_pipeline(
 
     emit(job_id, 4, "Metadatos leídos")
     store.update_job(job_id, stage="decode", pct=6)
-    # decode se valida leyendo PCM de análisis (mono 22.05k) sin guardar intermedios.
-    utils.decode_to_mono(input_path, sr=22050)
+    # Una sola decodificación: el PCM mono de análisis se reutiliza para analizar
+    # (antes se decodificaba dos veces: validación + análisis).
+    mono_analysis = utils.decode_to_mono(input_path, sr=22050)
     emit(job_id, 9, "Audio decodificado")
 
     # analyze
     store.update_job(job_id, stage="analyze", pct=12)
-    analysis = analyze_file(input_path, sr=22050)
+    analysis = analyze_mono(mono_analysis, 22050, filename=input_path.name)
     store.save_analysis(job_id, analysis)
     emit(job_id, 25, f"Análisis: {analysis['tempo']['bpm']} BPM · {analysis['key']['tonic']} {analysis['key']['mode']} ({analysis['key']['camelot']})")
 
+    analyze_only = bool(options.get("analyze_only"))
+    if analyze_only:
+        store.update_job(job_id, state="done", stage="done", pct=100)
+        emit(job_id, 100, "Análisis completado (sin separar)")
+        return analysis
+
     # separate
     engine_id = options.get("engine") or _engine_for(preset)
+    model_id = options.get("model_id") or registry.preset_model_id(preset)
     engine = registry.get_engine(engine_id) if engine_id else None
     if engine is None:
-        raise PipelineError("ENGINE_UNAVAILABLE", f"Motor '{engine_id}' no disponible en Fase 1")
+        raise PipelineError("ENGINE_UNAVAILABLE", f"Motor '{engine_id}' no registrado")
+    models_dir = options.get("models_dir")
+    # `unavailable_reason` se consulta siempre: no solo cuando el motor no está
+    # instalado, sino también para detectar modelos ausentes o corruptos (§10.3).
+    reason = getattr(engine, "unavailable_reason", lambda *a, **k: "")(model_id, Path(models_dir) if models_dir else None)
+    if not engine.is_available(model_id):
+        raise PipelineError("ENGINE_UNAVAILABLE", reason or "motor no instalado")
+    if reason:
+        raise PipelineError("ENGINE_UNAVAILABLE", reason)
+    if engine.requires_ai and model_id and models_dir:
+        import app.models.catalog as cat
+
+        for needed in cat.preset_models(preset) or (model_id,):
+            if not cat.is_model_present(needed, Path(models_dir)):
+                raise PipelineError("MODEL_MISSING", f"Modelo '{needed}' no descargado (Centro de modelos)")
+
+    # pre-proceso opcional antes de separar (offset DC + normalización de pico)
+    sep_input = input_path
+    if options.get("preprocess"):
+        from app.audio.preprocess import preprocess_audio
+
+        store.update_job(job_id, stage="preprocess", pct=27)
+        pre_dir = job_dir / "preproc"
+        pre_dir.mkdir(parents=True, exist_ok=True)
+        sep_input = pre_dir / "input.wav"
+        pre_meta = preprocess_audio(input_path, sep_input, sample_rate=int(options.get("sample_rate", 44100)))
+        (pre_dir / "info.json").write_text(json.dumps(pre_meta))
+        emit(job_id, 29, f"Pre-proceso: pico {pre_meta['peak_before']:.3f} → {pre_meta['peak_after']:.3f} ({pre_meta['gain_db']:+.1f} dB)")
 
     store.update_job(job_id, stage="separate", pct=30)
     stems_dir = job_dir / "stems"
@@ -94,9 +129,9 @@ def run_pipeline(
         emit(job_id, pct, m)
 
     result = engine.separate(
-        input_path,
+        sep_input,
         stems_dir,
-        model_id=options.get("model_id"),
+        model_id=model_id,
         stems=stems_target,
         options=_engine_options(options),
         on_progress=_sep_progress,
@@ -139,8 +174,16 @@ def _engine_for(preset: str) -> str:
 
 
 def _engine_options(options: dict[str, Any]) -> dict[str, Any]:
-    """Opciones del motor: sample_rate + formato/bit depth de salida (RF-05)."""
-    opts: dict[str, Any] = {"sample_rate": int(options.get("sample_rate", 44100))}
+    """Opciones del motor: sample_rate + formato/bit depth de salida (RF-05) +
+    model_root + dispositivo (`LS_DEVICE`, solo lo usa demucs)."""
+    from app.core import config
+
+    opts: dict[str, Any] = {
+        "sample_rate": int(options.get("sample_rate", 44100)),
+        "device": options.get("device") or config.settings.device,
+    }
+    if options.get("models_dir"):
+        opts["model_root"] = options["models_dir"]
     output = options.get("output") or {}
     fmt = output.get("format", "wav")
     if fmt in ("wav", "flac", "mp3"):
@@ -150,4 +193,8 @@ def _engine_options(options: dict[str, Any]) -> dict[str, Any]:
 
 
 def _max_duration(options: dict[str, Any]) -> float:
-    return float(options.get("max_duration_s", 3600))
+    """Límite de duración: configurable por trabajo (options) o por entorno
+    (LS_MAX_DURATION_S, plan §10.3)."""
+    from app.core import config
+
+    return float(options.get("max_duration_s") or config.settings.max_duration_s)

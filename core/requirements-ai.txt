@@ -1,0 +1,6 @@
+# Dependencias de IA (Fase 2). Torch CPU por defecto; el Dockerfile cambia el índice
+# según TORCH_VARIANT (cu12x futuro). Verificar versiones al construir (plan §19.2).
+torch==2.4.1
+torchaudio==2.4.1
+demucs==4.0.1
+audio-separator==0.27.0

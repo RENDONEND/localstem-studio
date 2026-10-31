@@ -35,8 +35,13 @@ def test_key_camelot(tonic, mode, camelot, expect):
 
 def test_analysis_contract():
     a = analyze_file(FIXTURES / "click_120.wav")
-    assert a["schema_version"] == 1
+    assert a["schema_version"] == 2
     assert a["tempo"]["beats_s"]
     assert a["source"]["duration_s"] > 0
     assert a["loudness"]["lufs"] is not None
     assert a["loudness"]["peak_db"] is not None
+    # análisis v2 presente
+    assert a["time_signature"] in (None, "3/4", "4/4")
+    assert a["chords"] is None or isinstance(a["chords"], list)
+    assert a["sections"] is None or isinstance(a["sections"], list)
+    assert isinstance(a["mood"], list)

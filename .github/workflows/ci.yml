@@ -1,0 +1,79 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend (pytest + ruff)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Instalar dependencias con verificación de hashes
+        run: |
+          python -m pip install --upgrade pip
+          pip install --require-hashes -r core/requirements.lock.txt
+          pip install -r core/requirements-dev.txt
+      - name: ruff
+        run: ruff check core/
+      - name: pytest
+        run: python -m pytest core/tests -q
+        env:
+          # Directorios temporales del test: nunca en /tmp del runner compartido
+          LS_DATA_DIR: ${{ runner.temp }}/data
+          LS_MODELS_DIR: ${{ runner.temp }}/models
+          LS_WORK_DIR: ${{ runner.temp }}/work
+      - name: El lock sigue siendo coherente
+        run: |
+          # Si requirements.txt cambia, hay que regenerar el lock (scripts/requirements-lock.sh)
+          git diff --exit-code -- core/requirements.lock.txt \
+            || (echo "::error::core/requirements.lock.txt desactualizado; ejecuta scripts/requirements-lock.sh" && exit 1)
+
+  web:
+    name: Frontend (tsc + build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
+  image:
+    name: Imagen Docker (smoke)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Construir imagen (bases fijadas por digest)
+        run: docker build -t localstem/app:ci --build-arg TORCH_VARIANT=cpu -f infra/Dockerfile .
+      - name: Smoke del contenedor
+        run: |
+          set -euo pipefail
+          docker run -d --name ls-ci -p 127.0.0.1:13000:8000 localstem/app:ci
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:13000/healthz >/dev/null 2>&1; then break; fi
+            if [ "$i" = 60 ]; then docker logs ls-ci; exit 1; fi
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:13000/readyz
+          curl -fsS http://127.0.0.1:13000/api/version
+          curl -fsSI http://127.0.0.1:13000/ | grep -qi 'x-content-type-options: nosniff'
+          docker rm -f ls-ci

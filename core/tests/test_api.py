@@ -76,6 +76,10 @@ def test_upload_and_job_flow():
             assert r.status_code == 200 and r.headers["content-type"] == "application/zip"
             r = client.get(f"/api/jobs/{job_id}/stems/melodic.wav")
             assert r.status_code == 200
+            r = client.get(f"/api/jobs/{job_id}/stems/melodic.wav", headers={"Range": "bytes=0-199"})
+            assert r.status_code == 206
+            assert len(r.content) == 200
+            assert r.headers["accept-ranges"] == "bytes"
             r = client.get(f"/api/jobs/{job_id}/peaks/melodic")
             assert r.status_code == 200 and r.json()["peaks"]
             r = client.delete(f"/api/jobs/{job_id}")
@@ -126,7 +130,7 @@ def test_output_formats(tmp_path):
         id = "fake_fmt"
         requires_ai = False
 
-        def is_available(self) -> bool:
+        def is_available(self, model_id=None) -> bool:
             return True
 
         def supported_stems(self, model_id=None) -> list[str]:

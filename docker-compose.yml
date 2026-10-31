@@ -7,9 +7,10 @@ services:
       dockerfile: infra/Dockerfile
       args:
         TORCH_VARIANT: ${TORCH_VARIANT:-cpu}
+        BUILD_WEB: ${BUILD_WEB:-1}
     image: localstem/app:local
     labels: [ "com.localstemstudio=true" ]
-    ports: [ "127.0.0.1:3000:8000" ]
+    ports: [ "127.0.0.1:${LS_PORT:-3000}:8000" ]
     environment:
       LS_DEVICE: ${LS_DEVICE:-auto}
       LS_TTL_HOURS: ${LS_TTL_HOURS:-24}

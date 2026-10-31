@@ -45,6 +45,24 @@ CREATE TABLE IF NOT EXISTS analysis (
     json TEXT,
     edited_by_user INTEGER DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS models (
+    model_id TEXT PRIMARY KEY,
+    file TEXT,
+    path TEXT,
+    sha256 TEXT,
+    size INTEGER,
+    license TEXT,
+    verified INTEGER DEFAULT 0,
+    downloaded_at REAL
+);
+CREATE TABLE IF NOT EXISTS settings (
+    k TEXT PRIMARY KEY,
+    v TEXT
+);
+CREATE TABLE IF NOT EXISTS user_presets (
+    name TEXT PRIMARY KEY,
+    spec TEXT
+);
 CREATE INDEX IF NOT EXISTS idx_jobs_state ON jobs(state);
 CREATE INDEX IF NOT EXISTS idx_stems_job ON stems(job_id);
 """
@@ -191,6 +209,95 @@ class Store:
         with get_conn(self.db_path) as conn:
             row = conn.execute("SELECT json FROM analysis WHERE job_id=?", (job_id,)).fetchone()
         return json.loads(row["json"]) if row else None
+
+    # ---- biblioteca (Fase 4, filtros por BPM/key/estilo) ----
+    def list_library(self, limit: int = 2000) -> list[dict[str, Any]]:
+        with get_conn(self.db_path) as conn:
+            rows = conn.execute(
+                "SELECT j.id, j.title, j.state, j.preset, j.created_at, a.json AS analysis_json, "
+                "(SELECT COUNT(*) FROM stems s WHERE s.job_id = j.id) AS stems_count "
+                "FROM jobs j LEFT JOIN analysis a ON a.job_id = j.id "
+                "ORDER BY j.created_at DESC LIMIT ?",
+                (limit,),
+            ).fetchall()
+        return [
+            {
+                "id": r["id"],
+                "title": r["title"],
+                "state": r["state"],
+                "preset": r["preset"],
+                "created_at": r["created_at"],
+                "stems_count": r["stems_count"],
+                "analysis": json.loads(r["analysis_json"]) if r["analysis_json"] else None,
+            }
+            for r in rows
+        ]
+
+    # ---- TTL / limpieza automática (Fase 4) ----
+    def purge_expired(self, cutoff: float) -> list[str]:
+        with get_conn(self.db_path) as conn:
+            rows = conn.execute("SELECT id FROM jobs WHERE ttl_at IS NOT NULL AND ttl_at < ?", (cutoff,)).fetchall()
+            ids = [r["id"] for r in rows]
+            for job_id in ids:
+                conn.execute("DELETE FROM tracks WHERE job_id=?", (job_id,))
+                conn.execute("DELETE FROM stems WHERE job_id=?", (job_id,))
+                conn.execute("DELETE FROM analysis WHERE job_id=?", (job_id,))
+                conn.execute("DELETE FROM jobs WHERE id=?", (job_id,))
+        return ids
+
+    # ---- modelos (Centro de modelos, RF-61) ----
+    def register_model(self, *, model_id: str, file: str, path: str, sha256: str,
+                       size: int, license_name: str, verified: bool = False) -> None:
+        with get_conn(self.db_path) as conn:
+            conn.execute(
+                "INSERT INTO models (model_id, file, path, sha256, size, license, verified, downloaded_at) "
+                "VALUES (?,?,?,?,?,?,?,?) "
+                "ON CONFLICT(model_id) DO UPDATE SET file=excluded.file, path=excluded.path, "
+                "sha256=excluded.sha256, size=excluded.size, license=excluded.license, "
+                "verified=excluded.verified, downloaded_at=excluded.downloaded_at",
+                (model_id, file, path, sha256, size, license_name, 1 if verified else 0, time.time()),
+            )
+
+    def get_model(self, model_id: str) -> dict[str, Any] | None:
+        with get_conn(self.db_path) as conn:
+            row = conn.execute("SELECT * FROM models WHERE model_id=?", (model_id,)).fetchone()
+        return dict(row) if row else None
+
+    def list_models(self) -> list[dict[str, Any]]:
+        with get_conn(self.db_path) as conn:
+            rows = conn.execute("SELECT * FROM models").fetchall()
+        return [dict(r) for r in rows]
+
+    def delete_model(self, model_id: str) -> None:
+        with get_conn(self.db_path) as conn:
+            conn.execute("DELETE FROM models WHERE model_id=?", (model_id,))
+
+    def get_setting(self, k: str, default: Any = None) -> Any:
+        with get_conn(self.db_path) as conn:
+            row = conn.execute("SELECT v FROM settings WHERE k=?", (k,)).fetchone()
+        if row is None:
+            return default
+        try:
+            return json.loads(row[0])
+        except Exception:
+            return row[0]
+
+    def set_setting(self, k: str, v: Any) -> None:
+        with get_conn(self.db_path) as conn:
+            conn.execute("INSERT INTO settings(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", (k, json.dumps(v)))
+
+    def list_presets(self) -> list[dict[str,Any]]:
+        with get_conn(self.db_path) as conn:
+            rows = conn.execute("SELECT name,spec FROM user_presets").fetchall()
+        return [{"name": r[0], "spec": json.loads(r[1])} for r in rows]
+
+    def save_preset(self, name: str, spec: dict[str,Any]) -> None:
+        with get_conn(self.db_path) as conn:
+            conn.execute("INSERT INTO user_presets(name,spec) VALUES(?,?) ON CONFLICT(name) DO UPDATE SET spec=excluded.spec", (name, json.dumps(spec)))
+
+    def delete_preset(self, name: str) -> None:
+        with get_conn(self.db_path) as conn:
+            conn.execute("DELETE FROM user_presets WHERE name=?", (name,))
 
 
 def _json_default(o: Any) -> Any:

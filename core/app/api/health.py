@@ -33,9 +33,12 @@ async def healthz(state: AppState = Depends(get_state)) -> JSONResponse:
 
 @router.get("/readyz")
 async def readyz() -> JSONResponse:
+    ffmpeg = shutil.which("ffmpeg") is not None
+    rubberband = shutil.which("rubberband") is not None
     return JSONResponse(
         content={
-            "status": "ready",
-            "ffmpeg": shutil.which("ffmpeg") is not None,
+            "status": "ready" if ffmpeg else "degraded",
+            "ffmpeg": ffmpeg,
+            "rubberband": rubberband,
         }
     )
