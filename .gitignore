@@ -1,16 +1,51 @@
-# Node
-node_modules/
-web/dist/
-
 # Python
 core/.venv/
+.venv/
+venv/
+env/
 __pycache__/
-*.pyc
-core/.pytest_cache/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+coverage/
 
-# Docker
+# Node / Frontend
+node_modules/
+web/node_modules/
+web/dist/
+web/build/
+web/.vite/
+.web_cache/
+
+# Runtime / generated
+.runtime/
+.cache/
+logs/
+*.log
+
+# Data / uploads
+data/
+uploads/
+tmp/
+
+# Env
 .env
+.env.local
+.env.*.local
 
-# Editor
+# OS / Editors
+.DS_Store
+Thumbs.db
 .idea/
 .vscode/
+*.swp
+*.swo
+
+# Build artifacts
+*.egg-info/
+dist/
+build/
