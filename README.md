@@ -117,9 +117,13 @@ Siguiente: mantenimiento de la app local (mejoras puntuales).
 
 ```bash
 ./start.sh              # build + up + espera healthy + abre localhost:3000
-./clean.sh              # down + borra resultados; conserva modelos
-./clean.sh --all        # + borra volúmenes/modelos/etiquetas (cero residuos)
-./clean.sh --dry-run    # lista lo que borraría
+./clean.sh              # limpieza TOTAL: contenedores, volúmenes (data y models),
+                        # redes, imágenes propias y base, TODO el caché de build
+                        # de Docker y node_modules/.venv
+./clean.sh --keep-models # igual, pero conserva los modelos IA descargados
+./clean.sh --keep-base  # igual, pero conserva las imágenes base node/python
+./clean.sh --soft       # solo contenedores/redes/volúmenes (conserva imágenes y cachés)
+./clean.sh --dry-run    # lista lo que borraría, sin borrar nada
 ```
 
 ## Estructura

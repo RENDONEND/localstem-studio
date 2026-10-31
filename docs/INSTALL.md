@@ -142,12 +142,16 @@ Para regenerar el lock tras tocar `requirements.txt`:
 
 - **El puerto 3000 está ocupado**: `LS_PORT=3001` no está soportado; edita
   `docker-compose.yml` (`ports: ["127.0.0.1:3001:8000"]`).
-- **`clean.sh --all` borra modelos**: es intencionado (`--all` = cero residuos).
-  Si solo quieres resultados, usa `./clean.sh`.
+- **`clean.sh` borra modelos**: es intencionado (limpieza completa = cero residuos).
+  Si quieres conservar los modelos IA descargados, usa `./clean.sh --keep-models`.
+- **`clean.sh` vacía todo el caché de build de Docker** (no solo el del proyecto),
+  borra las imágenes base (`node`/`python`) descargadas y las capas huérfanas.
+  Usa `./clean.sh --keep-base` para conservar las bases y `--soft` para no tocar
+  imágenes ni cachés.
 - **Un trabajo falla con `MODEL_MISSING`**: descarga el modelo en el Centro de
   modelos; el mensaje indica exactamente cuál falta.
 - **Sin GPU y lento**: usa los presets DSP (`dsp`, `drums`, `vocals_lead`) o
   `htdemucs` en lugar de `quality`/`ensemble`.
-- **Cero residuos garantizados**: `./clean.sh --all` termina verificando que no
+- **Cero residuos garantizados**: `./clean.sh` termina verificando que no
   quedan contenedores, volúmenes, redes ni imágenes del proyecto (sale con
   código 1 si aún hay algo).
