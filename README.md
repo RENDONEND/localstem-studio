@@ -116,7 +116,8 @@ Siguiente: mantenimiento de la app local (mejoras puntuales).
 ## Uso
 
 ```bash
-./start.sh              # build + up + espera healthy + abre localhost:3000
+./start.sh              # desarrollo: API Docker + npm run dev en localhost:5173
+./start.sh --prod       # producción: build + up + espera healthy + abre localhost:3000
 ./clean.sh              # limpieza TOTAL: contenedores, volúmenes (data y models),
                         # redes, imágenes propias y base, TODO el caché de build
                         # de Docker y node_modules/.venv

@@ -43,11 +43,11 @@ export default function Meter({ analyser }: Props) {
   }, [analyser]);
 
   return (
-    <div className="metergrid" title="Master">
-      <div className="metercol">
+    <div className="meter-grid" title="Master">
+      <div className="meter-col">
         <div ref={lRef} />
       </div>
-      <div className="metercol">
+      <div className="meter-col">
         <div ref={rRef} />
       </div>
     </div>

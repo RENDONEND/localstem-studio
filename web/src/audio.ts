@@ -14,7 +14,10 @@ export class StudioAudio {
   private master: GainNode;
   readonly analyser: AnalyserNode;
   private buffers = new Map<string, AudioBuffer>();
-  private nodes = new Map<string, { src: AudioBufferSourceNode; gain: GainNode; pan: StereoPannerNode; conf: TrackConf }>();
+  private nodes = new Map<
+    string,
+    { src: AudioBufferSourceNode; gain: GainNode; pan: StereoPannerNode; conf: TrackConf }
+  >();
   private confs: Record<string, TrackConf> = {};
   private playing = false;
   private offset = 0; // posición lógica (seg) del transporte
@@ -212,6 +215,10 @@ export class StudioAudio {
     let m = 0;
     for (const b of this.buffers.values()) m = Math.max(m, b.duration);
     return m;
+  }
+
+  setMasterGain(gain: number) {
+    this.master.gain.setTargetAtTime(gain, this.ctx.currentTime, 0.02);
   }
 
   dispose() {

@@ -5,6 +5,7 @@ from app.engines.audio_separator_engine import AudioSeparatorEngine
 from app.engines.base import SeparationEngine
 from app.engines.demucs_engine import DemucsNativeEngine
 from app.engines.dsp_drumsep import DspDrumsepEngine
+from app.engines.dsp_fullkit import DspFullKitEngine
 from app.engines.dsp_hpss import DspHpssEngine
 from app.engines.dsp_leadbacking import DspLeadBackingEngine
 from app.engines.dsp_midside import DspMidSideEngine
@@ -13,6 +14,7 @@ from app.engines.ensemble import EnsembleEngine
 _ENGINES: list[SeparationEngine] = [
     DspHpssEngine(),
     DspMidSideEngine(),
+    DspFullKitEngine(),
     DspDrumsepEngine(),
     DspLeadBackingEngine(),
     DemucsNativeEngine(),
@@ -27,6 +29,14 @@ PRESET_DEFS: list[dict[str, Any]] = [
         "description": "Separa melódico/percusivo con librerías clásicas. Sin modelos.",
         "engine": "dsp_hpss",
         "stems": ["melodic", "percussive"],
+        "requires_ai": False,
+    },
+    {
+        "id": "dsp_full",
+        "name": "Todas las pistas (DSP)",
+        "description": "Separa voces, batería, bajo y resto. Aproximado, sin modelos.",
+        "engine": "dsp_fullkit",
+        "stems": ["vocals", "drums", "bass", "other"],
         "requires_ai": False,
     },
     {

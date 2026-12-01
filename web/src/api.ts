@@ -153,22 +153,45 @@ export interface RenderResult {
   pitch: number;
 }
 
+export interface SysInfo {
+  platform: string;
+  python: string;
+  cpu: { cores: number; load1: number; load5: number; load15: number };
+  memory: { percent: number; used: number; total: number };
+  disk_data: { percent: number; used: number; total: number };
+  gpu: { present: boolean; vendor: string | null; name: string | null; vram_mb: number | null };
+  engines: { engine_id: string; available: boolean; reason?: string }[];
+}
+
+export interface AppSettings {
+  allowDownloads: boolean;
+  maxUploadMb: number;
+  defaultPreset: string;
+  device: string;
+}
+
+export interface UserPreset {
+  name: string;
+  spec: Record<string, unknown>;
+}
+
 async function getJson<T>(path: string): Promise<T> {
   const r = await fetch(`/api${path}`);
   if (!r.ok) throw new Error(`${r.status} ${path}`);
   return (await r.json()) as T;
 }
 
-async function jsonRes(r: Response): Promise<unknown> {
+async function jsonRes<T>(r: Response): Promise<T> {
   if (!r.ok) {
     const body = await r.text().catch(() => "");
     throw new Error(`${r.status}${body ? `: ${body.slice(0, 200)}` : ""}`);
   }
-  return r.json();
+  return (await r.json()) as T;
 }
 
 export const api = {
   presets: () => getJson<Preset[]>("/presets"),
+  sys: () => getJson<SysInfo>("/sys"),
   jobs: (state?: string) => getJson<Job[]>(`/jobs${state ? `?state=${state}` : ""}`),
   job: (id: string) => getJson<Job>(`/jobs/${id}`),
   analysis: (id: string) => getJson<Analysis>(`/jobs/${id}/analysis`),
@@ -180,7 +203,7 @@ export const api = {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
-    }).then((r) => jsonRes(r)) as Promise<Analysis>,
+    }).then((r) => jsonRes<Analysis>(r)),
   listLibrary: (params?: LibraryQuery) => {
     const qs = new URLSearchParams();
     if (params?.q) qs.set("q", params.q);
@@ -213,13 +236,26 @@ export const api = {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
-    }).then((r) => jsonRes(r)) as Promise<RenderResult>,
+    }).then((r) => jsonRes<RenderResult>(r)),
   renderUrl: (id: string, fmt = "wav") => `/api/jobs/${id}/render.${fmt}`,
-  settings: () => getJson<any>("/api/settings"),
-  saveSettings: (s:any) => fetch("/api/settings", {method:"PUT", headers:{"Content-Type":"application/json"}, body:JSON.stringify(s)}).then(r=>jsonRes(r)),
-  listUserPresets: () => getJson<any[]>("/api/settings/presets"),
-  saveUserPreset: (p:{name:string;spec:any}) => fetch("/api/settings/presets", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(p)}).then(r=>jsonRes(r)),
-  deleteUserPreset: (name:string) => fetch(`/api/settings/presets/${name}`, {method:"DELETE"}).then(r=>jsonRes(r)),
+  settings: () => getJson<AppSettings>("/settings"),
+  saveSettings: (s: Partial<AppSettings>) =>
+    fetch("/api/settings", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(s),
+    }).then((r) => jsonRes<AppSettings>(r)),
+  listUserPresets: () => getJson<UserPreset[]>("/settings/presets"),
+  saveUserPreset: (p: UserPreset) =>
+    fetch("/api/settings/presets", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(p),
+    }).then((r) => jsonRes<{ ok: boolean }>(r)),
+  deleteUserPreset: (name: string) =>
+    fetch(`/api/settings/presets/${encodeURIComponent(name)}`, { method: "DELETE" }).then((r) =>
+      jsonRes<{ ok: boolean }>(r),
+    ),
 };
 
 // ---- WebSocket ----
@@ -234,31 +270,38 @@ export function connectWs(onEvent: (ev: WsEvent) => void): () => void {
   let ws: WebSocket | null = null;
   let closed = false;
   let backoff = 500;
+  let schedule: ReturnType<typeof setTimeout> | null = null;
   const connect = () => {
+    schedule = null;
     if (closed) return;
     const proto = location.protocol === "https:" ? "wss" : "ws";
-    ws = new WebSocket(`${proto}://${location.host}/api/ws`);
-    ws.onmessage = (e) => {
+    const socket = new WebSocket(`${proto}://${location.host}/api/ws`);
+    ws = socket;
+    socket.onmessage = (e) => {
       try {
-        onEvent(JSON.parse(e.data) as WsEvent);
+        const event: unknown = JSON.parse(String(e.data));
+        onEvent(event as WsEvent);
       } catch {
         /* ignora no-JSON */
       }
     };
-    ws.onclose = () => {
-      if (!closed) setTimeout(connect, (backoff = Math.min(backoff * 2, 5000)));
+    socket.onclose = () => {
+      if (ws === socket) ws = null;
+      if (!closed) schedule = setTimeout(connect, (backoff = Math.min(backoff * 2, 5000)));
     };
-    ws.onopen = () => {
+    socket.onopen = () => {
+      if (closed) {
+        socket.close();
+        return;
+      }
       backoff = 500;
     };
   };
-  connect();
+  schedule = setTimeout(connect, 0);
   return () => {
     closed = true;
-    try {
-      ws?.close();
-    } catch {
-      /* noop */
-    }
+    if (schedule !== null) clearTimeout(schedule);
+    if (ws?.readyState === WebSocket.OPEN) ws.close();
+    ws = null;
   };
 }

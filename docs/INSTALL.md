@@ -32,16 +32,18 @@ newgrp docker
 
 ```bash
 git clone <repo> localstem-studio && cd localstem-studio
-./start.sh        # build + up + espera healthy + abre http://localhost:3000
+./start.sh        # desarrollo: API en Docker + npm run dev en http://localhost:5173
+./start.sh --prod # producción: build + up + espera healthy + abre http://localhost:3000
 ```
 
-`start.sh` no abre la app a la red: el puerto se publica solo en `127.0.0.1:3000`
-(plan §10.3). Verifica:
+Por defecto `start.sh` termina en `npm run dev` (Vite con HMR); la API queda en
+`127.0.0.1:8000`. En producción todo se publica solo en `127.0.0.1:3000`
+(plan §10.3). Verifica la API en modo desarrollo:
 
 ```bash
-curl -s http://localhost:3000/healthz      # {"status":"ok","dirs":{...}}
-curl -s http://localhost:3000/readyz       # ffmpeg/rubberband
-curl -s http://localhost:3000/api/version  # versión de la app y del entorno
+curl -s http://127.0.0.1:8000/healthz      # {"status":"ok","dirs":{...}}
+curl -s http://127.0.0.1:8000/readyz       # ffmpeg/rubberband
+curl -s http://127.0.0.1:8000/api/version  # versión de la app y del entorno
 ```
 
 ### Configuración por variables de entorno
@@ -116,17 +118,30 @@ el resto de fases (análisis, mezcla, render) es CPU por diseño.
 core/.venv/bin/python -m pytest core/tests -q     # backend (89 tests)
 core/.venv/bin/ruff check core/                    # lint
 cd web && npm ci
+npm run lint                                       # ESLint (hooks, promesas, tipos)
+npm run lint:fix                                   # correcciones automáticas
+npm run format:check                               # Prettier (sin escribir)
+npm run format                                     # formatea el código
 npm run typecheck                                  # tsc --noEmit
 npm test                                           # Vitest (26 tests, jsdom)
 npm run test:coverage                              # informe de cobertura
+npm run audit                                      # npm audit (moderate+)
+npm run audit:prod                                 # solo dependencias de producción
+npm run audit:fix                                  # aplica fixes disponibles
 npm run build
+npm run check                                      # lint + format + tsc + test + build
 ```
+
+No hay `postinstall` que modifique dependencias: las vulnerabilidades se
+revisan con `npm run audit` y se corrigen explícitamente con `npm run audit:fix`.
+`start.sh` ejecuta `npm run build` como verificación y después deja el proceso
+en `npm run dev` (Vite con HMR). En modo `--prod` sirve el build desde Docker.
 
 CI (`.github/workflows/ci.yml`): tres jobs — backend (instala con
 `--require-hashes` desde `core/requirements.lock.txt`, ruff + pytest y verifica
-que el lock esté al día), frontend (typecheck + **tests de Vitest** + build) e
-imagen (build del Dockerfile y smoke del contenedor: `healthz`, `readyz`,
-`/api/version` y cabeceras de seguridad).
+que el lock esté al día), frontend (lint + format + typecheck + **tests de
+Vitest** + audit + build) e imagen (build del Dockerfile y smoke del
+contenedor: `healthz`, `readyz`, `/api/version` y cabeceras de seguridad).
 
 Tests de web: `web/test/setup.ts` instala un doble de Web Audio (jsdom no lo
 trae) para poder probar el motor de audio, la API y los componentes sin

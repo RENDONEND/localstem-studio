@@ -5,7 +5,6 @@ type Tab = "upload" | "queue" | "studio" | "models" | "library" | "system" | "se
 
 interface QueueState {
   jobs: Record<string, Job>;
-  list(): Job[];
   refresh: () => Promise<void>;
   applyWs: (ev: WsEvent) => void;
   remove: (id: string) => Promise<void>;
@@ -14,7 +13,6 @@ interface QueueState {
 
 export const useQueue = create<QueueState>((set, get) => ({
   jobs: {},
-  list: () => Object.values(get().jobs).sort((a, b) => b.created_at - a.created_at),
   refresh: async () => {
     const rows = await api.jobs();
     const jobs = { ...get().jobs };

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Metronome, StudioAudio, meterLevels } from "./audio";
-import { FakeAudioContext, installFakeAudio } from "../test/setup";
+import { type FakeAudioContext, installFakeAudio } from "../test/setup";
 
 let fake: FakeAudioContext;
 

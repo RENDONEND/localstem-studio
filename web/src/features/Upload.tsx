@@ -1,7 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { FolderOpen, Loader2, UploadCloud } from "lucide-react";
 import { api, type Analysis, type Preset } from "../api";
 import { useApp } from "../store";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
+import { Field } from "@/components/ui/field";
+import { FormCard } from "@/components/ui/form-card";
+import { MetricCard } from "@/components/ui/metric-card";
+import { FileItem } from "@/components/ui/file-item";
+import { EmptyState } from "@/components/ui/empty-state";
+import { ActionButton } from "@/components/ui/action-button";
+import { toast } from "@/hooks/use-toast";
 
 const ACCEPT = "audio/*,.wav,.mp3,.flac,.m4a,.ogg,.aac,.opus";
 
@@ -21,9 +34,10 @@ export default function Upload() {
   const [preview, setPreview] = useState<Analysis | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const dirRef = useRef<HTMLInputElement>(null);
+  const dropzoneRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    api.presets().then((p) => {
+    void api.presets().then((p) => {
       setPresets(p);
       const first = p.find((x) => x.available);
       if (first) setPreset(first.id);
@@ -33,7 +47,7 @@ export default function Upload() {
   const onDrop = useCallback((list: FileList | null) => {
     if (!list) return;
     const arr = Array.from(list).filter(
-      (f) => f.type.startsWith("audio/") || /\.(wav|mp3|flac|m4a|ogg|aac|opus)$/i.test(f.name)
+      (f) => f.type.startsWith("audio/") || /\.(wav|mp3|flac|m4a|ogg|aac|opus)$/i.test(f.name),
     );
     if (arr.length) setFiles((prev) => [...prev, ...arr]);
   }, []);
@@ -44,18 +58,27 @@ export default function Upload() {
   const enqueue = async () => {
     setBusy(true);
     setError("");
-    const opts = {
-      analyze_only: analyzeOnlyFlag || undefined,
-      preprocess: preprocessFlag || undefined,
-      output: { format, bit_depth: Number(bitDepth) },
-    };
-    const res = await api.upload(files, selected?.id ?? "dsp", opts);
-    setBusy(false);
-    if ("error" in res) {
-      setError(res.error);
-      return;
+    try {
+      const opts = {
+        analyze_only: analyzeOnlyFlag || undefined,
+        preprocess: preprocessFlag || undefined,
+        output: { format, bit_depth: Number(bitDepth) },
+      };
+      const res = await api.upload(files, selected?.id ?? "dsp", opts);
+      if ("error" in res) {
+        setError(res.error);
+        toast({ variant: "destructive", title: t("error"), description: res.error });
+        return;
+      }
+      toast({ title: t("queued"), description: t("filesSelected", { n: files.length }) });
+      setTab("queue");
+    } catch (e) {
+      const message = e instanceof Error ? e.message : String(e);
+      setError(message);
+      toast({ variant: "destructive", title: t("error"), description: message });
+    } finally {
+      setBusy(false);
     }
-    setTab("queue");
   };
 
   const analyze = async () => {
@@ -65,43 +88,97 @@ export default function Upload() {
     try {
       setPreview(await api.analyzeOnly(files[0]));
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      const message = e instanceof Error ? e.message : String(e);
+      setError(message);
+      toast({ variant: "destructive", title: t("error"), description: message });
+    } finally {
+      setBusy(false);
     }
-    setBusy(false);
+  };
+
+  const removeFile = (index: number) => {
+    setFiles((prev) => prev.filter((_, i) => i !== index));
+  };
+
+  const clearFiles = () => {
+    setFiles([]);
+    setPreview(null);
   };
 
   return (
-    <div>
-      <div
-        className={`dropzone${dragging ? " over" : ""}`}
-        onDragOver={(e) => {
-          e.preventDefault();
-          setDragging(true);
-        }}
-        onDragLeave={() => setDragging(false)}
-        onDrop={(e) => {
-          e.preventDefault();
-          setDragging(false);
-          onDrop(e.dataTransfer.files);
-        }}
-      >
-        <div style={{ fontSize: 16 }}>{t("dropHere")}</div>
-        <div className="hint">{t("dropHint")}</div>
-        <div className="row" style={{ marginTop: 12, justifyContent: "center" }}>
-          <button className="btn secondary" onClick={() => inputRef.current?.click()}>
-            {t("browse")}
-          </button>
-          <button className="btn secondary" onClick={() => dirRef.current?.click()}>
-            {t("selectFolder")}
-          </button>
-          <input
-            ref={inputRef}
-            type="file"
-            multiple
-            accept={ACCEPT}
-            hidden
-            onChange={(e) => onDrop(e.target.files)}
-          />
+    <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+      <FormCard title={t("dropHere")} description={t("dropHint")}>
+        <div
+          ref={dropzoneRef}
+          className={`dropzone${dragging ? " over" : ""}`}
+          onDragOver={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            setDragging(true);
+          }}
+          onDragLeave={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            setDragging(false);
+          }}
+          onDrop={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            setDragging(false);
+            onDrop(e.dataTransfer.files);
+          }}
+          onClick={() => inputRef.current?.click()}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              inputRef.current?.click();
+            }
+          }}
+          tabIndex={0}
+        >
+          <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 12 }}>
+            <UploadCloud className="muted" size={44} strokeWidth={1.4} style={{ opacity: 0.6 }} />
+            <div style={{ textAlign: "center" }}>
+              <div className="hint">{t("dropHint")}</div>
+            </div>
+          </div>
+
+          <div className="row" style={{ marginTop: 16, justifyContent: "center", gap: 12 }}>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={(e) => {
+                e.stopPropagation();
+                inputRef.current?.click();
+              }}
+            >
+              <UploadCloud className="h-4 w-4" /> {t("browse")}
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={(e) => {
+                e.stopPropagation();
+                dirRef.current?.click();
+              }}
+            >
+              <FolderOpen className="h-4 w-4" /> {t("selectFolder")}
+            </Button>
+            {files.length > 0 && (
+              <Button
+                type="button"
+                variant="destructive"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  clearFiles();
+                }}
+              >
+                {t("reset")}
+              </Button>
+            )}
+          </div>
+
+          <input ref={inputRef} type="file" multiple accept={ACCEPT} hidden onChange={(e) => onDrop(e.target.files)} />
           <input
             ref={dirRef}
             type="file"
@@ -112,99 +189,125 @@ export default function Upload() {
             webkitdirectory=""
             onChange={(e) => onDrop(e.target.files)}
           />
-          {files.length > 0 && (
-            <button
-              className="btn danger"
-              onClick={() => {
-                setFiles([]);
-                setPreview(null);
-              }}
-            >
-              {t("reset")}
-            </button>
-          )}
         </div>
+
         {files.length > 0 && (
-          <div className="filelist">
-            <b className="muted">{t("filesSelected", { n: files.length })}· {t("folderUploadHint")}</b>
-            {files.slice(0, 8).map((f, i) => (
-              <div key={i}>{f.name} · {(f.size / 1048576).toFixed(1)} MB</div>
+          <div style={{ marginTop: 16 }}>
+            <div className="row justify-between" style={{ marginBottom: 8 }}>
+              <span className="muted">{t("filesSelected", { n: files.length })}</span>
+              <span className="hint">{t("folderUploadHint")}</span>
+            </div>
+            {files.slice(0, 10).map((f, i) => (
+              <FileItem key={i} name={f.name} size={f.size} disabled={busy} onRemove={() => removeFile(i)} />
             ))}
+            {files.length > 10 && (
+              <div className="hint" style={{ textAlign: "center", paddingTop: 8 }}>
+                +{files.length - 10} {t("moreFiles")}
+              </div>
+            )}
           </div>
         )}
-      </div>
+      </FormCard>
 
-      <div className="options">
-        <div className="field">
-          <label>{t("preset")}</label>
-          <select value={preset} onChange={(e) => setPreset(e.target.value)}>
-            {presets.map((p) => (
-              <option key={p.id} value={p.id} disabled={!p.available}>
-                {p.name}
-                {!p.available ? ` — ${t("presetUnavailable")}` : ""}
-              </option>
-            ))}
-          </select>
+      <FormCard title={t("options")}>
+        <Field label={t("preset")}>
+          <Select value={preset} onValueChange={setPreset} disabled={busy}>
+            <SelectTrigger id="upload-preset">
+              <SelectValue placeholder={t("preset")} />
+            </SelectTrigger>
+            <SelectContent>
+              {presets.map((p) => (
+                <SelectItem key={p.id} value={p.id} disabled={!p.available}>
+                  {p.name}
+                  {!p.available ? ` — ${t("presetUnavailable")}` : ""}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
           {selected && <span className="hint">{selected.description}</span>}
-        </div>
-        <div className="field">
-          <label>{t("format")}</label>
-          <select value={format} onChange={(e) => setFormat(e.target.value)}>
-            <option value="wav">WAV</option>
-            <option value="flac">FLAC</option>
-            <option value="mp3">MP3</option>
-          </select>
-        </div>
-        <div className="field">
-          <label>{t("bitDepth")}</label>
-          <input
+        </Field>
+
+        <Field label={t("format")}>
+          <Select value={format} onValueChange={setFormat} disabled={busy}>
+            <SelectTrigger id="upload-format">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="wav">WAV</SelectItem>
+              <SelectItem value="flac">FLAC</SelectItem>
+              <SelectItem value="mp3">MP3</SelectItem>
+            </SelectContent>
+          </Select>
+        </Field>
+
+        <Field label={t("bitDepth")}>
+          <Input
+            id="upload-bit-depth"
             type="number"
             min={8}
             max={32}
             step={8}
             value={bitDepth}
             onChange={(e) => setBitDepth(Number(e.target.value))}
+            disabled={busy}
           />
+        </Field>
+      </FormCard>
+
+      <div style={{ marginTop: 16, gap: 12, flexWrap: "wrap" }}>
+        <ActionButton disabled={!enabled} onClick={() => void enqueue()} loading={busy}>
+          {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : t("enqueue")}
+        </ActionButton>
+        <Button variant="secondary" disabled={!files.length || busy} onClick={() => void analyze()}>
+          {t("analyzeOnly")}
+        </Button>
+        <div className="flex items-center gap-2">
+          <Switch
+            id="upload-analyze-only"
+            checked={analyzeOnlyFlag}
+            onCheckedChange={setAnalyzeOnlyFlag}
+            disabled={busy}
+          />
+          <Label htmlFor="upload-analyze-only" className="cursor-pointer font-normal">
+            {t("analyzeOnlyLabel")}
+          </Label>
+        </div>
+        <div className="flex items-center gap-2" title={t("preprocessHint")}>
+          <Switch id="upload-preprocess" checked={preprocessFlag} onCheckedChange={setPreprocessFlag} disabled={busy} />
+          <Label htmlFor="upload-preprocess" className="cursor-pointer font-normal">
+            {t("preprocess")}
+          </Label>
         </div>
       </div>
 
-      <div className="row" style={{ marginTop: 14 }}>
-        <button className="btn" disabled={!enabled} onClick={enqueue}>
-          {t("enqueue")}
-        </button>
-        <button className="btn secondary" disabled={!files.length || busy} onClick={analyze}>
-          {t("analyzeOnly")}
-        </button>
-        <label className="loopbox">
-          <input type="checkbox" checked={analyzeOnlyFlag} onChange={(e) => setAnalyzeOnlyFlag(e.target.checked)} />
-          {t("analyzeOnlyLabel")}
-        </label>
-        <label className="loopbox" title={t("preprocessHint")}>
-          <input type="checkbox" checked={preprocessFlag} onChange={(e) => setPreprocessFlag(e.target.checked)} />
-          {t("preprocess")}
-        </label>
-      </div>
-      {error && <div className="err statusline" role="alert" style={{ marginTop: 10 }}>{error}</div>}
+      {error && (
+        <div className="err statusline" role="alert" style={{ marginTop: 12 }}>
+          {error}
+        </div>
+      )}
 
       {preview && (
-        <div className="analysis-preview">
-          <div className="metric">
-            <div className="k">{t("tempo")}</div>
-            <div className="v">{Math.round(preview.tempo.bpm)} BPM</div>
+        <FormCard title={t("analysisPreview")} description={t("analyzeOnly")}>
+          <div className="grid grid-4" style={{ gap: 12 }}>
+            <MetricCard label={t("tempo")} value={Math.round(preview.tempo.bpm)} suffix="BPM" />
+            <MetricCard label={t("keyName")} value={`${preview.key.tonic} ${preview.key.mode}`} />
+            <MetricCard label={t("camelot")} value={preview.key.camelot} />
+            <MetricCard label={t("duration")} value={preview.source.duration_s.toFixed(1)} suffix="s" />
           </div>
-          <div className="metric">
-            <div className="k">{t("keyName")}</div>
-            <div className="v">{preview.key.tonic} {preview.key.mode}</div>
-          </div>
-          <div className="metric">
-            <div className="k">{t("camelot")}</div>
-            <div className="v">{preview.key.camelot}</div>
-          </div>
-          <div className="metric">
-            <div className="k">{t("duration")}</div>
-            <div className="v">{preview.source.duration_s.toFixed(1)} s</div>
-          </div>
-        </div>
+        </FormCard>
+      )}
+
+      {presets.length === 0 && (
+        <EmptyState
+          icon={
+            <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
+              <rect x="3" y="3" width="18" height="18" rx="2" />
+              <path d="M12 8v8M8 12h8" />
+            </svg>
+          }
+          title={t("noAvailablePresets")}
+          description={t("modelsHint")}
+        />
       )}
     </div>
   );

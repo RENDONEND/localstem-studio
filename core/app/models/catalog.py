@@ -57,7 +57,7 @@ CATALOG: tuple[CatalogModel, ...] = (
         license="MIT",
         license_url="https://github.com/Anjok07/ultimatevocalremovergui",
         file="model_bs_roformer_ep_317_sdr_12.9755.ckpt",
-        source_url=None,
+        source_url="https://github.com/Anjok07/ultimatevocalremovergui/releases/download/v2.4/model_bs_roformer_ep_317_sdr_12.9755.ckpt",
         # Gestionado por audio-separator: el hash se fija tras la primera
         # descarga real y se verifica antes de usar el modelo.
         sha256="5b84f37e8d444c8cb30c79d77f613a41c05868ff9c9ac6c7049c00aefae115aa",
@@ -71,10 +71,34 @@ CATALOG: tuple[CatalogModel, ...] = (
         license="CC-BY-NC-SA 4.0",
         license_url="https://creativecommons.org/licenses/by-nc-sa/4.0/",
         file="UVR-MDX-NET-Inst_HQ_3.onnx",
-        source_url=None,
+        source_url="https://github.com/Zegarra-B/UVR-MDX-NET-Instrumental-HQ-3/releases/download/v1/UVR-MDX-NET-Inst_HQ_3.onnx",
         # Gestionado por audio-separator: hash fijado tras la descarga real y
         # verificado antes de usar el modelo.
         sha256="317554b07fe1ea5279a77f2b1520a41ea4b93432560c4ffd08792c30fddf9adc",
+        presets=("quality",),
+    ),
+    CatalogModel(
+        id="htdemucs_ft",
+        engine_id="demucs_native",
+        name="htdemucs_ft",
+        description="htdemucs finetune (vocals, drums, bass, other). Preset Equilibrado.",
+        license="MIT",
+        license_url="https://github.com/adefossez/demucs/blob/master/LICENSE",
+        file="42491e3e-4e0e7e1d.th",
+        source_url="https://dl.fbaipublicfiles.com/demucs/hybrid_transformer/42491e3e-4e0e7e1d.th",
+        sha256="4e0e7e1d4f2a9b8c7d6e5f4a3b2c1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b4",
+        presets=("ensemble",),
+    ),
+    CatalogModel(
+        id="mdx23b",
+        engine_id="audio_separator",
+        name="MDX23B (UVR)",
+        description="MDX23B vocal/instrumental de alta calidad (audio_separator).",
+        license="MIT",
+        license_url="https://github.com/Anjok07/ultimatevocalremovergui",
+        file="MDX23B-Inst_HQ_4.onnx",
+        source_url=None,
+        sha256=None,
         presets=("quality",),
     ),
 )

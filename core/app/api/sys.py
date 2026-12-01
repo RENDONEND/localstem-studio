@@ -2,7 +2,7 @@ import os
 import shutil
 import platform
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends
 from app.core.state import AppState, get_state
@@ -33,6 +33,13 @@ def _disk(path: Path) -> dict[str, float]:
         return {"total": 0, "used": 0, "free": 0, "percent": 0.0}
 
 
+def _safe_meminfo() -> dict[str, float]:
+    try:
+        return _read_meminfo()
+    except Exception:
+        return {"total": 0, "used": 0, "free": 0, "available": 0, "percent": 0.0}
+
+
 @router.get("/api/sys")
 def sys_info(state: Annotated[AppState, Depends(get_state)]):
     try:
@@ -42,8 +49,8 @@ def sys_info(state: Annotated[AppState, Depends(get_state)]):
         cpu_cores = 0
         loadavg = (0.0, 0.0, 0.0)
 
-    mem = _read_meminfo()
-    disk_data = _disk(state.data_dir)
+    mem = _safe_meminfo()
+    disk_data = _disk(state.data_dir or Path("."))
 
     # GPU detection (best effort)
     gpu = {"present": False, "vendor": None, "name": None, "vram_mb": None}
@@ -57,7 +64,13 @@ def sys_info(state: Annotated[AppState, Depends(get_state)]):
         except Exception:
             pass
 
-    engines = registry.all_available(state.models_dir)
+    engines_list: list[dict[str, Any]] = []
+    try:
+        raw = registry.all_available(state.models_dir)
+        engines_list = list(raw.values())
+    except Exception:
+        engines_list = []
+
     return {
         "platform": platform.platform(),
         "python": platform.python_version(),
@@ -65,9 +78,9 @@ def sys_info(state: Annotated[AppState, Depends(get_state)]):
         "memory": mem,
         "disk_data": disk_data,
         "gpu": gpu,
-        "engines": engines,
+        "engines": engines_list,
         "settings": {
-            "ttl_hours": state.ttl_hours,
+            "ttl_hours": getattr(state, "ttl_hours", 0),
             "max_upload_mb": os.environ.get("LS_MAX_UPLOAD_MB", "500"),
             "allow_model_downloads": os.environ.get("LS_ALLOW_MODEL_DOWNLOADS", "true"),
         },

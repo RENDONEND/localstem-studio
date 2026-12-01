@@ -2,7 +2,8 @@ import { render as renderRTL, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { StudioAudio } from "../audio";
 import Meter from "./Meter";
-import WaveView, { fmtTime } from "./WaveView";
+import WaveView from "./WaveView";
+import { fmtTime } from "@/lib/utils";
 import { installFakeAudio } from "../../test/setup";
 
 installFakeAudio();
@@ -20,7 +21,7 @@ describe("Meter", () => {
   it("pinta el medidor con el analizador del motor", () => {
     const engine = new StudioAudio();
     const { container } = renderRTL(<Meter analyser={engine.analyser} />);
-    expect(container.querySelectorAll(".metercol").length).toBeGreaterThan(0);
+    expect(container.querySelectorAll(".meter-col").length).toBeGreaterThan(0);
   });
 
   it("no rompe si no hay analizador", () => {
@@ -41,29 +42,42 @@ describe("WaveView", () => {
   };
 
   it("dibuja la onda y es accesible", () => {
-    renderRTL(
-      <WaveView peaks={peaks} duration={2} current={0.5} onSeek={() => {}} />,
-    );
+    renderRTL(<WaveView peaks={peaks} duration={2} current={0.5} onSeek={() => {}} />);
     const canvas = screen.getByRole("img", { name: /waveform|onda/i });
     expect(canvas).toBeInTheDocument();
   });
 
   it("acepta loop y playhead sin error", () => {
     const { container } = renderRTL(
-      <WaveView peaks={peaks} duration={2} current={0.5} playhead={1.2} loop={{ enabled: true, a: 0.5, b: 1.5 }} onSeek={() => {}} />,
+      <WaveView
+        peaks={peaks}
+        duration={2}
+        current={0.5}
+        playhead={1.2}
+        loop={{ enabled: true, a: 0.5, b: 1.5 }}
+        onSeek={() => {}}
+      />,
     );
     expect(container.querySelector("canvas")).toBeTruthy();
   });
 
   it("permite buscar con el ratón (onSeek)", () => {
     const onSeek = vi.fn();
-    const { container } = renderRTL(
-      <WaveView peaks={peaks} duration={2} current={0} onSeek={onSeek} />,
-    );
+    const { container } = renderRTL(<WaveView peaks={peaks} duration={2} current={0} onSeek={onSeek} />);
     const wave = container.querySelector("canvas") as HTMLCanvasElement;
     // jsdom devuelve rect 0; forzamos uno utilizable
     Object.defineProperty(wave, "getBoundingClientRect", {
-      value: () => ({ left: 0, top: 0, width: 200, height: 72, right: 200, bottom: 72, x: 0, y: 0, toJSON: () => ({}) }),
+      value: () => ({
+        left: 0,
+        top: 0,
+        width: 200,
+        height: 72,
+        right: 200,
+        bottom: 72,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+      }),
     });
     wave.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, clientX: 100, clientY: 10 }));
     expect(onSeek).toHaveBeenCalled();
