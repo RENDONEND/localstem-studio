@@ -1,4 +1,3 @@
-import { useCallback } from "react";
 import { useToast } from "./use-toast";
 
 /**
@@ -8,26 +7,23 @@ import { useToast } from "./use-toast";
 export function useApi() {
   const { toast } = useToast();
 
-  const call = useCallback(
-    async <T>(fn: () => Promise<T>, opts?: { errorTitle?: string; successMsg?: string }) => {
-      try {
-        const result = await fn();
-        if (opts?.successMsg) {
-          toast({ title: opts.successMsg });
-        }
-        return result;
-      } catch (e) {
-        const message = e instanceof Error ? e.message : String(e);
-        toast({
-          variant: "destructive",
-          title: opts?.errorTitle ?? "Error",
-          description: message,
-        });
-        throw e;
+  const call = async <T>(fn: () => Promise<T>, opts?: { errorTitle?: string; successMsg?: string }): Promise<T> => {
+    try {
+      const result = await fn();
+      if (opts?.successMsg) {
+        toast({ title: opts.successMsg });
       }
-    },
-    [toast],
-  );
+      return result;
+    } catch (e) {
+      const message = e instanceof Error ? e.message : String(e);
+      toast({
+        variant: "destructive",
+        title: opts?.errorTitle ?? "Error",
+        description: message,
+      });
+      throw e;
+    }
+  };
 
   return { call };
 }

@@ -12,6 +12,7 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { ActionButton } from "@/components/ui/action-button";
 import { toast } from "@/hooks/use-toast";
+import { positiveInt, required, validate } from "@/lib/validations";
 
 export default function Settings() {
   const { t, i18n } = useTranslation();
@@ -86,9 +87,30 @@ export default function Settings() {
   };
 
   const save = async () => {
+    const maxUpValidation = validate(positiveInt("Ingresa un tamaño válido en MB"), maxUp);
+    if (maxUpValidation.error) {
+      toast({ variant: "destructive", title: t("error"), description: maxUpValidation.error });
+      return;
+    }
+    const presetValidation = validate(required("Selecciona un preset"), preset);
+    if (presetValidation.error) {
+      toast({ variant: "destructive", title: t("error"), description: presetValidation.error });
+      return;
+    }
+    const deviceValidation = validate(required("Selecciona un dispositivo"), device);
+    if (deviceValidation.error) {
+      toast({ variant: "destructive", title: t("error"), description: deviceValidation.error });
+      return;
+    }
+
     setSaving(true);
     try {
-      await api.saveSettings({ allowDownloads: allow, maxUploadMb: maxUp, defaultPreset: preset, device });
+      await api.saveSettings({
+        allowDownloads: allow,
+        maxUploadMb: maxUpValidation.data as number,
+        defaultPreset: presetValidation.data as string,
+        device: deviceValidation.data as string,
+      });
       toast({ title: t("saved"), description: t("settingsSaved") });
     } catch (e) {
       reportError(e);

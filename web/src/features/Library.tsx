@@ -50,7 +50,9 @@ export default function Library() {
         );
         setEntries(res.entries);
         setTotal(res.total);
-      } catch {
+      } catch (e) {
+        const message = e instanceof Error ? e.message : String(e);
+        setError(message);
         setEntries([]);
         setTotal(0);
       } finally {

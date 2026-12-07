@@ -153,6 +153,26 @@ export interface RenderResult {
   pitch: number;
 }
 
+export interface ModelRow {
+  id: string;
+  engine_id: string;
+  name: string;
+  description: string;
+  license: string;
+  license_url: string;
+  source_url: string | null;
+  presets: string[];
+  downloadable: boolean;
+  managed: boolean;
+  status: string;
+  installed: boolean;
+  file: string | null;
+  path: string | null;
+  sha256: string | null;
+  verified: boolean;
+  size: number | null;
+}
+
 export interface SysInfo {
   platform: string;
   python: string;
@@ -192,6 +212,7 @@ async function jsonRes<T>(r: Response): Promise<T> {
 export const api = {
   presets: () => getJson<Preset[]>("/presets"),
   sys: () => getJson<SysInfo>("/sys"),
+  models: () => getJson<{ models: ModelRow[] }>("/models"),
   jobs: (state?: string) => getJson<Job[]>(`/jobs${state ? `?state=${state}` : ""}`),
   job: (id: string) => getJson<Job>(`/jobs/${id}`),
   analysis: (id: string) => getJson<Analysis>(`/jobs/${id}/analysis`),

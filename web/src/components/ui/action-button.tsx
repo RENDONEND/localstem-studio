@@ -3,18 +3,21 @@
 import * as React from "react";
 import { Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { buttonVariants } from "./button-variants";
 
 interface ActionButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   loading?: boolean;
   loadingLabel?: string;
+  size?: "sm" | "default" | "lg";
+  variant?: "default" | "secondary" | "destructive" | "outline" | "ghost" | "link";
 }
 
 const ActionButton = React.forwardRef<HTMLButtonElement, ActionButtonProps>(
-  ({ className, loading, loadingLabel, children, ...props }, ref) => {
+  ({ className, loading, loadingLabel, size, variant, children, ...props }, ref) => {
     return (
       <button
         ref={ref}
-        className={cn("btn action-button", className)}
+        className={cn("btn action-button", buttonVariants({ variant, size }), className)}
         disabled={loading || props.disabled}
         aria-busy={loading}
         {...props}

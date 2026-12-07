@@ -5,12 +5,17 @@ import { api, type Job, type JobState } from "../api";
 import { useApp, useQueue } from "../store";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
+import { JobCard } from "@/components/ui/job-card";
+import { EmptyState } from "@/components/ui/empty-state";
+import { ActionButton } from "@/components/ui/action-button";
+import { useApi } from "@/hooks/use-api";
 import { toast } from "@/hooks/use-toast";
 
 const stageLabel = (job: Job) => job.stage || "…";
 
 export default function Queue() {
   const { t } = useTranslation();
+  const { call } = useApi();
   const jobsById = useQueue((s) => s.jobs);
   const jobs = useMemo(() => Object.values(jobsById).sort((a, b) => b.created_at - a.created_at), [jobsById]);
   const refresh = useQueue((s) => s.refresh);
@@ -19,13 +24,13 @@ export default function Queue() {
   const openStudio = useApp((s) => s.openStudio);
 
   useEffect(() => {
-    refresh().catch(() => undefined);
-    const iv = setInterval(() => void refresh().catch(() => undefined), 4000);
+    void call(() => refresh());
+    const iv = setInterval(() => void call(() => refresh()), 4000);
     return () => clearInterval(iv);
-  }, [refresh]);
+  }, [call, refresh]);
 
   const handleRemove = (id: string) => {
-    remove(id).catch((e) => {
+    void call(() => remove(id)).catch((e) => {
       toast({
         variant: "destructive",
         title: t("error"),
@@ -70,16 +75,16 @@ export default function Queue() {
 
   if (jobs.length === 0) {
     return (
-      <div className="empty-state" style={{ minHeight: 300 }}>
-        <div className="icon">
+      <EmptyState
+        icon={
           <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
             <rect x="3" y="3" width="18" height="18" rx="2" />
             <path d="M9 9h6v6H9z" />
           </svg>
-        </div>
-        <div className="title">{t("emptyQueue")}</div>
-        <div className="desc">{t("emptyQueueDesc")}</div>
-      </div>
+        }
+        title={t("emptyQueue")}
+        description={t("emptyQueueDesc")}
+      />
     );
   }
 
@@ -98,23 +103,26 @@ export default function Queue() {
 
       <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
         {jobs.map((j) => (
-          <div key={j.id} className="card jobcard elevated" style={{ transition: "box-shadow 150ms ease-out" }}>
-            <div className="head">
-              <span className="title" style={{ flex: 1, minWidth: 0 }}>
-                {j.title || "—"}
-              </span>
-              <span className={`chip ${getChipClass(j.state)}`}>{getStateLabel(j.state)}</span>
-              {(j.state === "running" || j.state === "queued") && (
-                <span className="muted mono" style={{ fontSize: "11px" }}>
-                  {t("stage")}: {stageLabel(j)}
-                </span>
-              )}
+          <JobCard
+            key={j.id}
+            title={j.title || "—"}
+            status={
+              <>
+                <span className={`chip ${getChipClass(j.state)}`}>{getStateLabel(j.state)}</span>
+                {(j.state === "running" || j.state === "queued") && (
+                  <span className="muted mono" style={{ fontSize: "11px", marginLeft: 6 }}>
+                    {t("stage")}: {stageLabel(j)}
+                  </span>
+                )}
+              </>
+            }
+            meta={
               <span className="meta mono" style={{ fontSize: "11px" }}>
                 {t("job")} {j.id.slice(0, 8)} · {j.preset} · {new Date(j.created_at * 1000).toLocaleTimeString()}
                 {j.state === "done" && j.finished_at && ` · ${formatDuration(j.created_at, j.finished_at)}`}
               </span>
-            </div>
-
+            }
+          >
             <Progress value={j.pct} className="mt-2 h-1.5" aria-label={`${t("job")} ${j.id.slice(0, 8)}`} />
 
             {j.state === "error" && (
@@ -123,11 +131,11 @@ export default function Queue() {
               </div>
             )}
 
-            <div className="row" style={{ marginTop: 8, gap: 8 }}>
+            <div className="row" style={{ marginTop: 8, gap: 8, flexWrap: "wrap" }}>
               {j.state === "queued" || j.state === "running" ? (
-                <Button variant="secondary" size="sm" onClick={() => void cancel(j.id)}>
+                <ActionButton variant="secondary" size="sm" onClick={() => void cancel(j.id)}>
                   <X className="h-3.5 w-3.5" /> {t("cancel")}
-                </Button>
+                </ActionButton>
               ) : null}
               {j.state === "done" && (
                 <>
@@ -151,11 +159,11 @@ export default function Queue() {
                   <FileText className="h-3.5 w-3.5" /> {t("log")}
                 </a>
               </Button>
-              <Button variant="destructive" size="sm" onClick={() => handleRemove(j.id)}>
+              <ActionButton variant="destructive" size="sm" onClick={() => handleRemove(j.id)}>
                 <Trash2 className="h-3.5 w-3.5" /> {t("delete")}
-              </Button>
+              </ActionButton>
             </div>
-          </div>
+          </JobCard>
         ))}
       </div>
     </div>

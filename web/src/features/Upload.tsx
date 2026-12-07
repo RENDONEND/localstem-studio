@@ -15,6 +15,7 @@ import { FileItem } from "@/components/ui/file-item";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ActionButton } from "@/components/ui/action-button";
 import { toast } from "@/hooks/use-toast";
+import { range, required, validate } from "@/lib/validations";
 
 const ACCEPT = "audio/*,.wav,.mp3,.flac,.m4a,.ogg,.aac,.opus";
 
@@ -56,15 +57,38 @@ export default function Upload() {
   const enabled = files.length > 0 && !!selected?.available && !busy;
 
   const enqueue = async () => {
+    if (files.length === 0) {
+      toast({ variant: "destructive", title: t("error"), description: t("error") });
+      return;
+    }
+    const presetValidation = validate(required("Selecciona un preset"), preset);
+    if (presetValidation.error) {
+      toast({ variant: "destructive", title: t("error"), description: presetValidation.error });
+      return;
+    }
+    const formatValidation = validate(required("Selecciona un formato"), format);
+    if (formatValidation.error) {
+      toast({ variant: "destructive", title: t("error"), description: formatValidation.error });
+      return;
+    }
+    const bitDepthValidation = validate(range(8, 32, "La profundidad debe estar entre 8 y 32"), Number(bitDepth));
+    if (bitDepthValidation.error) {
+      toast({ variant: "destructive", title: t("error"), description: bitDepthValidation.error });
+      return;
+    }
+
     setBusy(true);
     setError("");
     try {
       const opts = {
         analyze_only: analyzeOnlyFlag || undefined,
         preprocess: preprocessFlag || undefined,
-        output: { format, bit_depth: Number(bitDepth) },
+        output: {
+          format: formatValidation.data as string,
+          bit_depth: bitDepthValidation.data as number,
+        },
       };
-      const res = await api.upload(files, selected?.id ?? "dsp", opts);
+      const res = await api.upload(files, presetValidation.data as string, opts);
       if ("error" in res) {
         setError(res.error);
         toast({ variant: "destructive", title: t("error"), description: res.error });
